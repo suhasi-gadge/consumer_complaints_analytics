@@ -1,0 +1,26 @@
+# Data files (too large for GitHub)
+data/raw/*.csv
+data/processed/*.csv
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+python/notebooks/.ipynb_checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Power BI
+*.pbix
+*.pbit
+
+# IDE
+.vscode/
+.idea/
