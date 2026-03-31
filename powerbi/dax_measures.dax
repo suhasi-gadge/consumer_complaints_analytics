@@ -1,0 +1,281 @@
+// ============================================================================
+// CONSUMER COMPLAINT DATA ANALYTICS — DAX MEASURES
+// For use in Power BI Desktop with the star schema data model
+// ============================================================================
+// PREREQUISITE: Load all dim_*.csv and fact_complaints.csv into Power BI,
+// then create relationships from fact table foreign keys to dimension primary keys.
+// ============================================================================
+
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SECTION 1: CORE VOLUME MEASURES
+// ──────────────────────────────────────────────────────────────────────────────
+
+Total Complaints = 
+    COUNTROWS(fact_complaints)
+
+Complaints (Valid Lag) = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        fact_complaints[is_negative_lag] = 0
+    )
+
+Complaints with Narrative = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        fact_complaints[has_narrative] = 1
+    )
+
+Narrative Rate (%) = 
+    DIVIDE(
+        [Complaints with Narrative],
+        [Total Complaints],
+        0
+    ) * 100
+
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SECTION 2: RESOLUTION & DISPUTE MEASURES
+// ──────────────────────────────────────────────────────────────────────────────
+
+Total Disputed = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        fact_complaints[is_disputed] = 1
+    )
+
+Dispute Rate (%) = 
+    DIVIDE(
+        [Total Disputed],
+        [Total Complaints],
+        0
+    ) * 100
+
+Total Timely = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        fact_complaints[is_timely] = 1
+    )
+
+Timely Rate (%) = 
+    DIVIDE(
+        [Total Timely],
+        [Total Complaints],
+        0
+    ) * 100
+
+Untimely Count = 
+    [Total Complaints] - [Total Timely]
+
+Untimely Rate (%) = 
+    100 - [Timely Rate (%)]
+
+Monetary Relief Count = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        dim_response[response_category] = "Relief - Monetary"
+    )
+
+Monetary Relief Rate (%) = 
+    DIVIDE(
+        [Monetary Relief Count],
+        [Total Complaints],
+        0
+    ) * 100
+
+Non-Monetary Relief Count = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        dim_response[response_category] = "Relief - Non-Monetary"
+    )
+
+Any Relief Count = 
+    [Monetary Relief Count] + [Non-Monetary Relief Count]
+
+Any Relief Rate (%) = 
+    DIVIDE(
+        [Any Relief Count],
+        [Total Complaints],
+        0
+    ) * 100
+
+Explanation Only Count = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        dim_response[response_category] = "Closed - Explanation"
+    )
+
+Explanation Only Rate (%) = 
+    DIVIDE(
+        [Explanation Only Count],
+        [Total Complaints],
+        0
+    ) * 100
+
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SECTION 3: PROCESSING LAG MEASURES
+// ──────────────────────────────────────────────────────────────────────────────
+
+Avg Processing Lag (Days) = 
+    CALCULATE(
+        AVERAGE(fact_complaints[processing_lag_days]),
+        fact_complaints[is_negative_lag] = 0
+    )
+
+Median Processing Lag (Days) = 
+    CALCULATE(
+        MEDIAN(fact_complaints[processing_lag_days]),
+        fact_complaints[is_negative_lag] = 0
+    )
+
+Same Day Routing Count = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        fact_complaints[processing_lag_days] = 0,
+        fact_complaints[is_negative_lag] = 0
+    )
+
+Same Day Routing Rate (%) = 
+    DIVIDE(
+        [Same Day Routing Count],
+        [Complaints (Valid Lag)],
+        0
+    ) * 100
+
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SECTION 4: DEMOGRAPHIC MEASURES
+// ──────────────────────────────────────────────────────────────────────────────
+
+Older American Complaints = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        fact_complaints[is_older_american] = 1
+    )
+
+Servicemember Complaints = 
+    CALCULATE(
+        COUNTROWS(fact_complaints),
+        fact_complaints[is_servicemember] = 1
+    )
+
+Older American Rate (%) = 
+    DIVIDE(
+        [Older American Complaints],
+        [Total Complaints],
+        0
+    ) * 100
+
+Servicemember Rate (%) = 
+    DIVIDE(
+        [Servicemember Complaints],
+        [Total Complaints],
+        0
+    ) * 100
+
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SECTION 5: YEAR-OVER-YEAR MEASURES
+// ──────────────────────────────────────────────────────────────────────────────
+
+Complaints PY = 
+    CALCULATE(
+        [Total Complaints],
+        DATEADD(dim_date[full_date], -1, YEAR)
+    )
+
+YoY Growth (%) = 
+    VAR _CurrentYear = [Total Complaints]
+    VAR _PriorYear = [Complaints PY]
+    RETURN
+        DIVIDE(
+            _CurrentYear - _PriorYear,
+            _PriorYear,
+            BLANK()
+        ) * 100
+
+YoY Change (Absolute) = 
+    [Total Complaints] - [Complaints PY]
+
+Dispute Rate PY (%) = 
+    CALCULATE(
+        [Dispute Rate (%)],
+        DATEADD(dim_date[full_date], -1, YEAR)
+    )
+
+Dispute Rate Change (pp) = 
+    [Dispute Rate (%)] - [Dispute Rate PY (%)]
+
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SECTION 6: RANKING & COMPARATIVE MEASURES
+// ──────────────────────────────────────────────────────────────────────────────
+
+Company Rank by Volume = 
+    IF(
+        HASONEVALUE(dim_company[company]),
+        RANKX(
+            ALL(dim_company[company]),
+            [Total Complaints],
+            ,
+            DESC,
+            DENSE
+        )
+    )
+
+State Rank by Volume = 
+    IF(
+        HASONEVALUE(dim_geography[state]),
+        RANKX(
+            ALL(dim_geography[state]),
+            [Total Complaints],
+            ,
+            DESC,
+            DENSE
+        )
+    )
+
+Product Rank by Volume = 
+    IF(
+        HASONEVALUE(dim_product[product]),
+        RANKX(
+            ALL(dim_product[product]),
+            [Total Complaints],
+            ,
+            DESC,
+            DENSE
+        )
+    )
+
+Complaints per 100K Population = 
+    VAR _Pop = SUM(dim_geography[population_2015_thousands])
+    RETURN
+        DIVIDE(
+            [Total Complaints],
+            _Pop,
+            BLANK()
+        ) * 100
+
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SECTION 7: KPI CARD MEASURES (formatted for dashboard cards)
+// ──────────────────────────────────────────────────────────────────────────────
+
+KPI - Total Complaints = 
+    FORMAT([Total Complaints], "#,##0")
+
+KPI - Dispute Rate = 
+    FORMAT([Dispute Rate (%)], "0.0") & "%"
+
+KPI - Timely Rate = 
+    FORMAT([Timely Rate (%)], "0.0") & "%"
+
+KPI - Avg Lag Days = 
+    FORMAT([Avg Processing Lag (Days)], "0.0") & " days"
+
+KPI - Relief Rate = 
+    FORMAT([Any Relief Rate (%)], "0.0") & "%"
+
+KPI - YoY Growth = 
+    FORMAT([YoY Growth (%)], "+0.0;-0.0") & "%"
